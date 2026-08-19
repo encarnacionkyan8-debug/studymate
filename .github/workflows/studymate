@@ -1,0 +1,188 @@
+class StudyViewModel(
+    private val repository: StudyRepository
+) : ViewModel() {
+
+    // ─── 1. Navigation Flow ──────────────────────────────────
+    private val _currentTab = MutableStateFlow(AppTab.HOME)
+    val currentTab: StateFlow<AppTab> = _currentTab.asStateFlow()
+
+    fun navigateTo(tab: AppTab) {
+        _currentTab.value = tab
+    }
+
+    // ─── 2. Cross-Screen Workflow Shortcuts ──────────────────
+    // Workflow: Subject / Resume -> Jump directly into a Note
+    fun startSubjectNotes(subjectName: String) {
+        setNoteSubjectFilter(subjectName)
+        openNoteEditor(
+            Note(
+                title = "$subjectName Study Notes",
+                content = "",
+                subjectName = subjectName,
+                colorHex = 0xFFE8DEF8
+            )
+        )
+        _currentTab.value = AppTab.NOTES
+    }
+
+    // Workflow: Subject / Resume -> Jump directly into a Quiz
+    fun startSubjectQuiz(subjectId: String) {
+        filterQuizBySubject(subjectId)
+        restartQuiz()
+        _currentTab.value = AppTab.QUIZ
+    }
+
+    // Workflow: Hero Card / Subject -> Start 25m Focus Session
+    fun startSubjectTimer() {
+        setTimerMode(TimerMode.FOCUS)
+        startTimer()
+        _currentTab.value = AppTab.TIMER
+    }
+
+    // ─── 3. Local Notes Persistence Workflow (Room) ──────────
+    val allNotes: StateFlow<List<Note>> = repository.allNotes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun saveNote(id: Long, title: String, content: String, subjectName: String, colorHex: Long, isPinned: Boolean) {
+        viewModelScope.launch {
+            val note = Note(
+                id = id,
+                title = title,
+                content = content,
+                subjectName = subjectName,
+                colorHex = colorHex,
+                isPinned = isPinned,
+                updatedAt = System.currentTimeMillis()
+            )
+            repository.insertOrUpdateNote(note)
+        }
+    }
+
+    fun deleteNote(note: Note) {
+        viewModelScope.launch { repository.deleteNote(note) }
+    }
+
+    // ─── 4. Active Recall Quiz Engine Workflow ───────────────
+    private val _quizState = MutableStateFlow(QuizUiState())
+    val quizState: StateFlow<QuizUiState> = _quizState.asStateFlow()
+
+    fun selectQuizOption(index: Int) {
+        _quizState.update { it.copy(selectedOptionIndex = index) }
+    }
+
+    fun submitQuizAnswer() {
+        val state = _quizState.value
+        val questions = state.currentQuestions
+        val currentQ = questions[state.currentQuestionIndex]
+        val isCorrect = state.selectedOptionIndex == currentQ.correctOptionIndex
+
+        _quizState.update {
+            it.copy(
+                isSubmitted = true,
+                isCorrect = isCorrect,
+                score = if (isCorrect) it.score + 1 else it.score,
+                questionHistory = it.questionHistory + QuizAnswerRecord(currentQ, state.selectedOptionIndex, isCorrect)
+            )
+        }
+    }
+
+    fun nextQuizQuestion() {
+        val state = _quizState.value
+        if (state.currentQuestionIndex + 1 < state.currentQuestions.size) {
+            _quizState.update {
+                it.copy(
+                    currentQuestionIndex = it.currentQuestionIndex + 1,
+                    selectedOptionIndex = null,
+                    isSubmitted = false,
+                    isCorrect = false
+                )
+            }
+        } else {
+            _quizState.update { it.copy(isQuizFinished = true) }
+        }
+    }
+
+    // ─── 5. Pomodoro Focus Timer Workflow ────────────────────
+    private val _timerState = MutableStateFlow(TimerUiState())
+    val timerState: StateFlow<TimerUiState> = _timerState.asStateFlow()
+    private var timerJob: Job? = null
+
+    fun startTimer() {
+        if (_timerState.value.isRunning) return
+        _timerState.update { it.copy(isRunning = true, isPaused = false) }
+
+        timerJob?.cancel()
+        timerJob = viewModelScope.launch {
+            while (_timerState.value.remainingSeconds > 0 && _timerState.value.isRunning) {
+                delay(1000L)
+                _timerState.update { it.copy(remainingSeconds = it.remainingSeconds - 1) }
+            }
+            if (_timerState.value.remainingSeconds == 0) {
+                _timerState.update {
+                    it.copy(isRunning = false, isPaused = false, completedSessions = it.completedSessions + 1)
+                }
+            }
+        }
+    }
+
+    fun pauseTimer() {
+        timerJob?.cancel()
+        _timerState.update { it.copy(isRunning = false, isPaused = true) }
+    }
+
+    fun resetTimer() {
+        timerJob?.cancel()
+        _timerState.update { it.copy(isRunning = false, isPaused = false, remainingSeconds = it.totalSeconds) }
+    }
+}@Composable
+fun StudyMateApp(viewModel: StudyViewModel) {
+    val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
+    val showAbout by viewModel.showAboutDialog.collectAsStateWithLifecycle()
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            StudyMateTopBar(onAboutClick = { viewModel.setAboutDialogVisible(true) })
+        },
+        bottomBar = {
+            StudyMateBottomNav(
+                currentTab = currentTab,
+                onTabSelected = { viewModel.navigateTo(it) }
+            )
+        }
+    ) { innerPadding ->
+        AnimatedContent(
+            targetState = currentTab,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "ScreenTransition",
+            modifier = Modifier.padding(innerPadding)
+        ) { tab ->
+            when (tab) {
+                AppTab.HOME -> HomeScreen(viewModel = viewModel)
+                AppTab.SUBJECTS -> SubjectsScreen(viewModel = viewModel)
+                AppTab.NOTES -> NotesScreen(viewModel = viewModel)
+                AppTab.QUIZ -> QuizScreen(viewModel = viewModel)
+                AppTab.TIMER -> TimerScreen(viewModel = viewModel)
+            }
+        }
+
+        if (showAbout) {
+            AboutDialog(onDismiss = { viewModel.setAboutDialogVisible(false) })
+        }
+    }
+}@Dao
+interface NoteDao {
+    @Query("SELECT * FROM notes ORDER BY isPinned DESC, updatedAt DESC")
+    fun getAllNotes(): Flow<List<Note>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertOrUpdateNote(note: Note): Long
+
+    @Delete
+    suspend fun deleteNote(note: Note)
+}
+
+@Database(entities = [Note::class], version = 1, exportSchema = false)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun noteDao(): NoteDao
+}
