@@ -1,0 +1,28 @@
+┌────────────────────────────────────────────────────────┐
+ │                      1. Home Base                      │
+ │  • Check active study session & daily statistics       │
+ │  • Jump back in with "Quick Resume" items              │
+ │  • Select a core module from the 2×2 grid              │
+ └──────────────────────────┬─────────────────────────────┘
+                            │
+        ┌───────────────────┼───────────────────┐
+        ▼                   ▼                   ▼
+┌───────────────┐   ┌───────────────┐   ┌───────────────┐
+│ 2. Subjects   │   │   3. Notes    │   │   4. Quiz     │
+│ • Browse STEM │   │ • Draft & edit│   │ • Filter by   │
+│   & Humanities│   │   study notes │   │   subject     │
+│ • View cheat  │   │ • Color-code  │   │ • Practice MC,│
+│   sheets &    │   │   & pin notes │   │   identifying,│
+│   formulas    │   │ • 100% offline│   │   & solving   │
+│ • Direct      │   │   persistence │   │ • Instant     │
+│   shortcuts   │   │               │   │   feedback    │
+└───────┬───────┘   └───────┬───────┘   └───────┬───────┘
+        │                   │                   │
+        └───────────────────┼───────────────────┘
+                            ▼
+        ┌───────────────────────────────────────┐
+        │            5. Study Timer             │
+        │ • 25-minute Pomodoro focus blocks     │
+        │ • 5m / 15m intervals & custom slider  │
+        │ • Track completed daily focus blocks  │
+        └───────────────────────────────────────┘
