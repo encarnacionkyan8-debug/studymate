@@ -1,0 +1,6 @@
+{
+  "name": "StudyMate",
+  "description": "A simple and modern study companion app for students featuring subjects catalog, local study notes, interactive quizzes, and Pomodoro study timer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
